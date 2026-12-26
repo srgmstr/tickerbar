@@ -11,6 +11,9 @@ All notable changes to TickerBar will be documented in this file.
 ### Changed
 - "Compact menu bar" is now a "Menu bar layout" setting with Columns, Single line and Two lines. Because Columns is the default, an earlier compact choice has to be selected again as "Two lines".
 
+### Fixed
+- Prices load and refresh by themselves when the app is built with Xcode 27. Its SDK created two copies of the quote service, so the timers refreshed one while the menu bar showed the other.
+
 ## [1.5.2] - 2026-09-23
 
 ### Fixed

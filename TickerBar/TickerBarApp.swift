@@ -4,7 +4,7 @@ import UserNotifications
 @main
 struct TickerBarApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    @State private var stockService = StockService()
+    @State private var stockService: StockService
     @StateObject private var updateChecker = UpdateChecker()
 
     var body: some Scene {
@@ -17,8 +17,15 @@ struct TickerBarApp: App {
     }
 
     init() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [stockService] in
-            stockService.startTimers()
+        // Create the service here and hand the same object to both the state and
+        // the timers. With a default value on the property, the Xcode 27 SDK
+        // creates a second instance, so the timers would refresh one service
+        // while the views show the other.
+        let service = StockService()
+        _stockService = State(initialValue: service)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [service] in
+            service.startTimers()
         }
     }
 }
