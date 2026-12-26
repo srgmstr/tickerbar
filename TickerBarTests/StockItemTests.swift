@@ -248,4 +248,69 @@ final class StockItemTests: XCTestCase {
         XCTAssertNil(positions[0].value)
         XCTAssertNil(positions[0].gain)
     }
+
+    // MARK: - Three-digit prices
+
+    func testThreeDigitPrice() {
+        let cases: [(Double, String)] = [
+            // Requested examples
+            (5.02, "5.02"), (50.2, "50.2"), (502, "502"), (5024, "5k02"), (50246, "50k2"),
+            // Extra digits are rounded, not cut
+            (5026, "5k03"), (5.025, "5.03"), (102.4, "102"),
+            // Always three digits
+            (5, "5.00"), (50, "50.0"), (5000, "5k00"), (50000, "50k0"),
+            // Rounding that adds a digit
+            (9.996, "10.0"), (99.96, "100"), (999.6, "1k00"), (9996, "10k0"),
+            (99960, "100k"), (999_600, "1M00"), (0.9996, "1.00"),
+            // Outside the examples' range
+            (502_463, "502k"), (5_024_631, "5M02"), (0.502, ".502"), (0.0214, ".021"),
+            (0.0004, "<.001"), (0, "0.00"), (-37.63, "-37.6"),
+        ]
+        for (price, expected) in cases {
+            XCTAssertEqual(ThreeDigitPrice.string(price), expected, "\(price)")
+        }
+    }
+
+    // MARK: - Price direction
+
+    func testPriceDirection() {
+        XCTAssertEqual(PriceDirection(from: 100, to: 100.01), .up)
+        XCTAssertEqual(PriceDirection(from: 100, to: 99.99), .down)
+        XCTAssertEqual(PriceDirection(from: 100, to: 100), .unchanged)
+        XCTAssertEqual(PriceDirection(from: 255.31, to: 255.30999755859375), .unchanged)
+    }
+
+    func testDirectionFromPreviousDayCloseInRegularSession() {
+        func direction(_ price: Double) -> PriceDirection {
+            StockItem(symbol: "A", name: "A", price: price, previousClose: 100)
+                .directionFromPreviousDayClose(includeExtendedHours: false)
+        }
+        XCTAssertEqual(direction(100.2), .up)
+        XCTAssertEqual(direction(99.8), .down)
+        XCTAssertEqual(direction(100), .unchanged)
+    }
+
+    func testAfterHoursDirectionUsesPreviousDayClose() {
+        // Down 1 after hours, but still above yesterday's close.
+        var stock = StockItem(symbol: "A", name: "A", price: 105, previousClose: 100)
+        stock.marketState = "POST"
+        stock.postMarketPrice = 104
+        stock.postMarketChange = -1
+        XCTAssertEqual(stock.directionFromPreviousDayClose(includeExtendedHours: true), .up)
+    }
+
+    func testPreMarketDirectionUsesLastSessionClose() {
+        // Before the open, `price` is yesterday's close and `previousClose`
+        // is the close of the day before.
+        var stock = StockItem(symbol: "A", name: "A", price: 105, previousClose: 100)
+        stock.marketState = "PRE"
+        stock.preMarketPrice = 104
+        stock.preMarketChange = -1
+        XCTAssertEqual(stock.directionFromPreviousDayClose(includeExtendedHours: true), .down)
+    }
+
+    func testDirectionWithoutPreviousCloseIsUnchanged() {
+        let stock = StockItem(symbol: "A", name: "A", price: 105, previousClose: 0)
+        XCTAssertEqual(stock.directionFromPreviousDayClose(includeExtendedHours: false), .unchanged)
+    }
 }

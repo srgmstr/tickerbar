@@ -28,47 +28,73 @@ struct SettingsView: View {
                 .frame(width: 100)
             }
 
-            // Rotation toggle
-            Toggle("Rotate stocks in menu bar", isOn: $service.rotationEnabled)
-
-            // Rotation speed (only when enabled)
-            if service.rotationEnabled {
-                HStack {
-                    Text("Rotation speed")
-                    Spacer()
-                    Picker("", selection: $service.rotationSpeed) {
-                        Text("3s").tag(3.0)
-                        Text("5s").tag(5.0)
-                        Text("10s").tag(10.0)
-                        Text("15s").tag(15.0)
-                        Text("30s").tag(30.0)
-                        Text("1 min").tag(60.0)
-                    }
-                    .labelsHidden()
-                    .frame(width: 100)
+            // Menu bar layout
+            HStack {
+                Text("Menu bar layout")
+                Spacer()
+                Picker("", selection: $service.menuBarLayout) {
+                    Text("Columns").tag(StockService.MenuBarLayout.columns)
+                    Text("Single line").tag(StockService.MenuBarLayout.singleLine)
+                    Text("Two lines").tag(StockService.MenuBarLayout.twoLine)
                 }
+                .labelsHidden()
+                .frame(width: 100)
             }
 
-            // Pinned stock (only when rotation disabled)
-            if !service.rotationEnabled {
+            if service.menuBarLayout == .columns {
                 HStack {
-                    Text("Show stock")
+                    Text("Stocks in menu bar")
                     Spacer()
-                    Picker("", selection: $service.pinnedSymbol) {
-                        ForEach(service.watchlist, id: \.self) { symbol in
-                            Text(service.displayName(for: symbol)).tag(symbol)
+                    Picker("", selection: $service.menuBarColumnCount) {
+                        ForEach(1...5, id: \.self) { count in
+                            Text("\(count)").tag(count)
                         }
+                        Text("All").tag(StockService.allColumns)
                     }
                     .labelsHidden()
                     .frame(width: 100)
                 }
+                .help("Shows the first stocks in the watchlist. A wide item can be hidden when the menu bar is full.")
+            } else {
+                // Rotation toggle
+                Toggle("Rotate stocks in menu bar", isOn: $service.rotationEnabled)
+
+                // Rotation speed (only when enabled)
+                if service.rotationEnabled {
+                    HStack {
+                        Text("Rotation speed")
+                        Spacer()
+                        Picker("", selection: $service.rotationSpeed) {
+                            Text("3s").tag(3.0)
+                            Text("5s").tag(5.0)
+                            Text("10s").tag(10.0)
+                            Text("15s").tag(15.0)
+                            Text("30s").tag(30.0)
+                            Text("1 min").tag(60.0)
+                        }
+                        .labelsHidden()
+                        .frame(width: 100)
+                    }
+                }
+
+                // Pinned stock (only when rotation disabled)
+                if !service.rotationEnabled {
+                    HStack {
+                        Text("Show stock")
+                        Spacer()
+                        Picker("", selection: $service.pinnedSymbol) {
+                            ForEach(service.watchlist, id: \.self) { symbol in
+                                Text(service.displayName(for: symbol)).tag(symbol)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 100)
+                    }
+                }
+
+                // Show percent change in menu bar
+                Toggle("Show % change in menu bar", isOn: $service.showPercentChange)
             }
-
-            // Menu bar display
-            Toggle("Compact menu bar", isOn: $service.compactMenuBar)
-
-            // Show percent change in menu bar
-            Toggle("Show % change in menu bar", isOn: $service.showPercentChange)
 
             Toggle("Show extended-hours prices", isOn: $service.extendedHoursEnabled)
                 .help("Use pre-market, after-hours, and overnight quotes when Yahoo provides them")
@@ -76,7 +102,7 @@ struct SettingsView: View {
                     Task { await service.fetchAllQuotes() }
                 }
 
-            // Menu bar text size (normal mode)
+            // Menu bar text size
             HStack {
                 Text("Menu bar text size")
                 Spacer()

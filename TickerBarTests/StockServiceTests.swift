@@ -783,4 +783,90 @@ final class StockServiceTests: XCTestCase {
         XCTAssertFalse(alert.repeating)
         XCTAssertEqual(alert.targetPrice, 100)
     }
+
+    // MARK: - Menu bar columns
+
+    func testColumnsAreTheDefaultLayoutWithThreeStocks() {
+        let service = StockService(defaults: defaults)
+        XCTAssertEqual(service.menuBarLayout, .columns)
+        XCTAssertEqual(service.menuBarColumns.map(\.symbol), ["AAPL", "GOOGL", "MSFT"])
+    }
+
+    func testColumnSettingsPersist() {
+        let service = StockService(defaults: defaults)
+        service.menuBarLayout = .twoLine
+        service.menuBarColumnCount = StockService.allColumns
+
+        let restored = StockService(defaults: defaults)
+        XCTAssertEqual(restored.menuBarLayout, .twoLine)
+        XCTAssertEqual(restored.menuBarColumns.map(\.symbol), restored.watchlist)
+    }
+
+    func testColumnCountLargerThanWatchlist() {
+        let service = StockService(defaults: defaults)
+        service.watchlist = ["A", "B"]
+        service.menuBarColumnCount = 5
+        XCTAssertEqual(service.menuBarColumns.map(\.symbol), ["A", "B"])
+    }
+
+    func testSymbolWithoutQuoteKeepsItsColumn() {
+        let service = StockService(defaults: defaults)
+        service.watchlist = ["A", "B", "C"]
+        service.stocks = [stock("A", price: 1), stock("C", price: 3)]
+
+        XCTAssertEqual(service.menuBarColumns.map(\.symbol), ["A", "B", "C"])
+        XCTAssertEqual(service.menuBarColumns.map { $0.stock?.price }, [1, nil, 3])
+    }
+
+    func testRemovedSymbolGivesItsColumnToTheNextStock() {
+        let service = StockService(defaults: defaults)
+        service.watchlist = ["A", "B", "C", "D"]
+        service.removeSymbol("B")
+        XCTAssertEqual(service.menuBarColumns.map(\.symbol), ["A", "C", "D"])
+    }
+
+    func testPriceTicksCompareWithThePreviousUpdate() {
+        let ticks = StockService.priceTicks(
+            requested: ["UP", "DOWN", "SAME", "FAILED", "NEW"],
+            // 502.10 -> 502.30 is hidden by the three digits but still a move.
+            fresh: [stock("UP", price: 502.3), stock("DOWN", price: 9), stock("SAME", price: 10), stock("NEW", price: 10)],
+            previous: [stock("UP", price: 502.1), stock("DOWN", price: 10), stock("SAME", price: 10), stock("FAILED", price: 10)],
+            includeExtendedHours: false
+        )
+        XCTAssertEqual(ticks, [
+            "UP": .updated(.up),
+            "DOWN": .updated(.down),
+            "SAME": .updated(.unchanged),
+            "FAILED": .stale,
+            "NEW": .updated(.unchanged),
+        ])
+    }
+
+    func testPriceTicksFollowTheDisplayedExtendedPrice() {
+        var old = stock("A", price: 100); old.marketState = "POST"; old.postMarketPrice = 101
+        var new = old; new.postMarketPrice = 102
+
+        func tick(extended: Bool) -> PriceTick? {
+            StockService.priceTicks(requested: ["A"], fresh: [new], previous: [old], includeExtendedHours: extended)["A"]
+        }
+        XCTAssertEqual(tick(extended: true), .updated(.up))
+        XCTAssertEqual(tick(extended: false), .updated(.unchanged))
+    }
+
+    func testColumnImageWidthDoesNotDependOnThePrices() {
+        func width(_ prices: [Double?]) -> CGFloat {
+            let columns = prices.map { price in
+                StockService.MenuBarColumn(
+                    symbol: "A",
+                    stock: price.map { stock("A", price: $0) },
+                    tick: .updated(.unchanged)
+                )
+            }
+            return PriceColumnsRenderer.image(
+                columns: columns, includeExtendedHours: false, fontSize: 10, isDark: true
+            ).size.width
+        }
+        XCTAssertEqual(width([5.02, 50.2, 502]), width([5024, 50246, nil]))
+        XCTAssertGreaterThan(width([1, 2, 3]), width([1, 2]))
+    }
 }

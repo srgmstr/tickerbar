@@ -38,8 +38,12 @@ final class StockService {
     var showPercentChange: Bool {
         didSet { defaults.set(showPercentChange, forKey: "showPercentChange") }
     }
-    var compactMenuBar: Bool {
-        didSet { defaults.set(compactMenuBar, forKey: "compactMenuBar") }
+    var menuBarLayout: MenuBarLayout {
+        didSet { defaults.set(menuBarLayout.rawValue, forKey: "menuBarLayout"); restartRotationTimer() }
+    }
+    /// Number of price columns in the menu bar; `allColumns` shows the whole watchlist.
+    var menuBarColumnCount: Int {
+        didSet { defaults.set(menuBarColumnCount, forKey: "menuBarColumnCount") }
     }
     var baseCurrency: String {
         didSet { defaults.set(baseCurrency, forKey: "baseCurrency") }
@@ -50,6 +54,25 @@ final class StockService {
     var solidPopoverBackground: Bool {
         didSet { defaults.set(solidPopoverBackground, forKey: "solidPopoverBackground") }
     }
+
+    enum MenuBarLayout: String {
+        case columns     // several prices side by side, no rotation
+        case singleLine  // one stock: "AAPL $150.00 ▲1.5%"
+        case twoLine     // one stock, name above price
+    }
+
+    static let allColumns = 0
+
+    /// One price column in the menu bar. `stock` is nil until its first quote
+    /// arrives.
+    struct MenuBarColumn: Equatable {
+        let symbol: String
+        let stock: StockItem?
+        let tick: PriceTick
+    }
+
+    /// Outcome of the latest refresh per symbol, for the column markers.
+    private(set) var priceTicks: [String: PriceTick] = [:]
 
     // MARK: - Exchange Rates (e.g. "GBP" -> 1.27 means 1 GBP = 1.27 base currency units)
     var exchangeRates: [String: Double] = [:]
@@ -147,7 +170,8 @@ final class StockService {
         self.pinnedSymbol = defaults.string(forKey: "pinnedSymbol") ?? Self.defaultWatchlist[0]
         self.extendedHoursEnabled = defaults.bool(forKey: "extendedHoursEnabled")
         self.showPercentChange = defaults.object(forKey: "showPercentChange") as? Bool ?? true
-        self.compactMenuBar = defaults.object(forKey: "compactMenuBar") as? Bool ?? false
+        self.menuBarLayout = defaults.string(forKey: "menuBarLayout").flatMap { MenuBarLayout(rawValue: $0) } ?? .columns
+        self.menuBarColumnCount = defaults.object(forKey: "menuBarColumnCount") as? Int ?? 3
         self.baseCurrency = defaults.string(forKey: "baseCurrency") ?? "USD"
         self.menuBarFontSize = defaults.double(forKey: "menuBarFontSize").nonZero ?? 10
         self.solidPopoverBackground = defaults.bool(forKey: "solidPopoverBackground")
@@ -180,6 +204,20 @@ final class StockService {
             return stocks[currentDisplayIndex % stocks.count]
         } else {
             return stocks.first { $0.symbol == pinnedSymbol } ?? stocks.first
+        }
+    }
+
+    /// Columns for the menu bar, in watchlist order. Built from the watchlist
+    /// rather than `stocks` so a symbol without a quote keeps its place: the
+    /// columns carry no names, so position is what identifies a stock.
+    var menuBarColumns: [MenuBarColumn] {
+        let count = menuBarColumnCount == Self.allColumns ? watchlist.count : menuBarColumnCount
+        return watchlist.prefix(count).map { symbol in
+            MenuBarColumn(
+                symbol: symbol,
+                stock: stocks.first { $0.symbol == symbol },
+                tick: priceTicks[symbol] ?? .updated(.unchanged)
+            )
         }
     }
 
@@ -312,8 +350,11 @@ final class StockService {
 
         if succeeded {
             consecutiveFailures = 0
-        } else if consecutiveFailures <= Self.failureBackoff.count {
-            consecutiveFailures += 1
+        } else {
+            priceTicks = Dictionary(watchlist.map { ($0, .stale) }, uniquingKeysWith: { first, _ in first })
+            if consecutiveFailures <= Self.failureBackoff.count {
+                consecutiveFailures += 1
+            }
         }
         rescheduleRefreshIfRunning()
         return succeeded
@@ -446,6 +487,12 @@ final class StockService {
         // Order follows the watchlist.
         let previous = stocks
         stocks = Self.mergedStocks(watchlist: watchlist, fresh: enriched, previous: previous)
+        priceTicks = Self.priceTicks(
+            requested: symbols,
+            fresh: enriched,
+            previous: previous,
+            includeExtendedHours: extendedHoursEnabled
+        )
         normalizeDisplayIndex()
 
         errorMessage = nil
@@ -462,6 +509,32 @@ final class StockService {
         watchlist.compactMap { sym in
             fresh.first { $0.symbol == sym } ?? previous.first { $0.symbol == sym }
         }
+    }
+
+    /// Compare each refreshed price with the one shown before it. A requested
+    /// symbol missing from `fresh` is stale, not unchanged.
+    nonisolated static func priceTicks(
+        requested: [String],
+        fresh: [StockItem],
+        previous: [StockItem],
+        includeExtendedHours: Bool
+    ) -> [String: PriceTick] {
+        var ticks: [String: PriceTick] = [:]
+        for symbol in requested {
+            guard let new = fresh.first(where: { $0.symbol == symbol }) else {
+                ticks[symbol] = .stale
+                continue
+            }
+            guard let old = previous.first(where: { $0.symbol == symbol }) else {
+                ticks[symbol] = .updated(.unchanged)
+                continue
+            }
+            ticks[symbol] = .updated(PriceDirection(
+                from: old.displayQuote(includeExtendedHours: includeExtendedHours).price,
+                to: new.displayQuote(includeExtendedHours: includeExtendedHours).price
+            ))
+        }
+        return ticks
     }
 
     // MARK: - Watchlist Management
@@ -509,6 +582,7 @@ final class StockService {
         priceAlerts.removeAll { $0.symbol == symbol }
         holdings.removeValue(forKey: symbol)
         displayNames.removeValue(forKey: symbol)
+        priceTicks.removeValue(forKey: symbol)
         normalizeDisplayIndex()
     }
 
@@ -825,7 +899,7 @@ final class StockService {
 
     private func restartRotationTimer() {
         rotationTimer?.invalidate()
-        guard rotationEnabled else { return }
+        guard rotationEnabled, menuBarLayout != .columns else { return }
 
         let timer = Timer(timeInterval: rotationSpeed, repeats: true) { [weak self] _ in
             Task { @MainActor in
