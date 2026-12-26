@@ -35,13 +35,19 @@ struct MenuBarLabel: View {
         }
     }
 
-    // The image has no names in it, so spell them out for VoiceOver.
+    // The image has no names in it and shows direction by color alone, so spell
+    // both out for VoiceOver.
     private func columnsDescription(_ columns: [StockService.MenuBarColumn]) -> String {
         columns.map { column in
             let name = service.displayName(for: column.symbol)
             guard let stock = column.stock else { return "\(name) no price" }
             let quote = stock.displayQuote(includeExtendedHours: service.extendedHoursEnabled)
-            return "\(name) \(String(format: "%.2f", quote.price))"
+            let direction = switch stock.directionFromPreviousDayClose(includeExtendedHours: service.extendedHoursEnabled) {
+            case .up: "up"
+            case .down: "down"
+            case .unchanged: "unchanged"
+            }
+            return "\(name) \(String(format: "%.2f", quote.price)) \(direction)"
         }
         .joined(separator: ", ")
     }
