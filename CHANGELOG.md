@@ -4,6 +4,16 @@ All notable changes to TickerBar will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Columns layout for the menu bar: several prices side by side, without rotation or ticker names. It is the new default and shows the first 3 stocks in the watchlist; Settings offers 1 to 5 or all of them. The digits are green, red or gray against the previous day's close. A small marker beside each price is green, red or gray against the previous update, or an empty outline when the last refresh failed.
+- Prices in the columns layout use three rounded digits: 5.02, 50.2, 502, 5k02, 50k2.
+
+### Changed
+- "Compact menu bar" is now a "Menu bar layout" setting with Columns, Single line and Two lines. Because Columns is the default, an earlier compact choice has to be selected again as "Two lines".
+
+### Fixed
+- Prices load and refresh by themselves when the app is built with Xcode 27. Its SDK created two copies of the quote service, so the timers refreshed one while the menu bar showed the other.
+
 ## [1.5.2] - 2026-09-23
 
 ### Fixed

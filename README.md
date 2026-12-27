@@ -16,11 +16,15 @@
 
 ## What it does
 
-TickerBar keeps the current price in your menu bar. Pin one stock, or let it rotate through the watchlist while closed markets are skipped.
+TickerBar keeps current prices in your menu bar. Show several side by side, pin one stock, or let it rotate through the watchlist while closed markets are skipped.
 
 Open the watchlist to see intraday charts, price alerts, portfolio holdings, and live pre-market, after-hours, or overnight prices when Yahoo provides them. You can search for tickers as you type and give them private display names if you would rather not show the real symbols in your menu bar.
 
-The menu bar has a normal single-line layout and a compact two-line layout. Text size, percentage changes, refresh timing, rotation speed, and the dropdown background are all adjustable.
+The menu bar has three layouts: price columns, a single line, and two lines.
+
+In the columns layout, each price has three digits and no name, in watchlist order. From 1,000 up, a letter replaces the decimal point, so 5,024 shows as `5k02`. The digits are green or red against the previous day's close, and the small marker beside them is green or red against the previous update. Gray means no change, and an empty marker means the last refresh failed.
+
+Text size, percentage changes, refresh timing, rotation speed, and the dropdown background are all adjustable.
 
 ## Install
 
@@ -79,7 +83,7 @@ The app will be at `build/Build/Products/Release/TickerBar.app`.
 Open the watchlist and click **Settings**. You can change:
 
 - Quote refresh and stock rotation timing
-- The pinned stock and compact menu bar layout
+- The menu bar layout, number of price columns, and pinned stock
 - Percentage changes, extended-hours prices, and menu bar text size
 - The dropdown background and portfolio currency
 - Launch at login and automatic update checks

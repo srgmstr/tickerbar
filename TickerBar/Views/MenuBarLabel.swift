@@ -6,8 +6,10 @@ struct MenuBarLabel: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        if let stock = service.currentDisplayStock {
-            if service.compactMenuBar {
+        if service.menuBarLayout == .columns {
+            columnsImage(service.menuBarColumns)
+        } else if let stock = service.currentDisplayStock {
+            if service.menuBarLayout == .twoLine {
                 compactImage(stock)
             } else {
                 normalText(stock)
@@ -15,6 +17,39 @@ struct MenuBarLabel: View {
         } else {
             Text("⏳")
         }
+    }
+
+    // Columns: several prices side by side, digits only
+    @ViewBuilder
+    private func columnsImage(_ columns: [StockService.MenuBarColumn]) -> some View {
+        if columns.isEmpty {
+            Text("⏳")
+        } else {
+            Image(nsImage: PriceColumnsRenderer.image(
+                columns: columns,
+                includeExtendedHours: service.extendedHoursEnabled,
+                fontSize: CGFloat(service.menuBarFontSize),
+                isDark: colorScheme == .dark
+            ))
+            .accessibilityLabel(Text(columnsDescription(columns)))
+        }
+    }
+
+    // The image has no names in it and shows direction by color alone, so spell
+    // both out for VoiceOver.
+    private func columnsDescription(_ columns: [StockService.MenuBarColumn]) -> String {
+        columns.map { column in
+            let name = service.displayName(for: column.symbol)
+            guard let stock = column.stock else { return "\(name) no price" }
+            let quote = stock.displayQuote(includeExtendedHours: service.extendedHoursEnabled)
+            let direction = switch stock.directionFromPreviousDayClose(includeExtendedHours: service.extendedHoursEnabled) {
+            case .up: "up"
+            case .down: "down"
+            case .unchanged: "unchanged"
+            }
+            return "\(name) \(String(format: "%.2f", quote.price)) \(direction)"
+        }
+        .joined(separator: ", ")
     }
 
     // Compact: render two-line stacked layout as an NSImage
@@ -163,5 +198,87 @@ struct MenuBarLabel: View {
     // SwiftUI re-renders the label when it changes.
     private var menuBarAppearance: NSAppearance {
         NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)!
+    }
+}
+
+/// Draws the menu bar price columns. Each column is a small marker (price
+/// against the previous update) followed by a three-digit price (colored
+/// against the previous day's close).
+@MainActor
+enum PriceColumnsRenderer {
+    static func image(
+        columns: [StockService.MenuBarColumn],
+        includeExtendedHours: Bool,
+        fontSize: CGFloat,
+        isDark: Bool
+    ) -> NSImage {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .medium)
+        let markerWidth = max(3, (fontSize * 0.25).rounded())
+        let markerHeight = ceil(font.capHeight) + 2
+        let markerGap = markerWidth
+        let columnGap = (fontSize * 0.8).rounded()
+
+        let texts = columns.map { column in
+            let direction = column.stock?.directionFromPreviousDayClose(includeExtendedHours: includeExtendedHours)
+            let price = column.stock?.displayQuote(includeExtendedHours: includeExtendedHours).price
+            return NSAttributedString(string: price.map(ThreeDigitPrice.string) ?? "—", attributes: [
+                .font: font,
+                .foregroundColor: color(for: direction ?? .unchanged, isDark: isDark)
+            ])
+        }
+
+        // Every column reserves the width of a full price, so columns stay put
+        // when a price gains or loses its separator.
+        let fullPrice = NSAttributedString(string: "0k00", attributes: [.font: font])
+        let textWidth = ceil(max(fullPrice.size().width, texts.map { $0.size().width }.max() ?? 0))
+        let columnWidth = markerWidth + markerGap + textWidth
+        let textHeight = fullPrice.size().height
+        let width = columnWidth * CGFloat(columns.count) + columnGap * CGFloat(max(0, columns.count - 1))
+        let height = max(22, ceil(textHeight))
+
+        let textY = (height - textHeight) / 2
+        // Center the marker on the digits, which stand on the baseline.
+        let digitsCenter = textY - font.descender + font.capHeight / 2
+        let markerY = (digitsCenter - markerHeight / 2).rounded()
+        let ticks = columns.map(\.tick)
+        let markerColors = ticks.map { tick in
+            switch tick {
+            case .updated(let direction): color(for: direction, isDark: isDark)
+            case .stale: color(for: .unchanged, isDark: isDark)
+            }
+        }
+
+        let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
+            for index in texts.indices {
+                let x = CGFloat(index) * (columnWidth + columnGap)
+                let marker = NSRect(x: x, y: markerY, width: markerWidth, height: markerHeight)
+                markerColors[index].set()
+                if ticks[index] == .stale {
+                    let outline = NSBezierPath(rect: marker.insetBy(dx: 0.5, dy: 0.5))
+                    outline.lineWidth = 1
+                    outline.stroke()
+                } else {
+                    marker.fill()
+                }
+                texts[index].draw(at: NSPoint(x: x + markerWidth + markerGap, y: textY))
+            }
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+
+    /// Fixed shades per menu bar appearance. The standard system green and red
+    /// are too pale to read as text on a light menu bar.
+    private static func color(for direction: PriceDirection, isDark: Bool) -> NSColor {
+        let (red, green, blue): (CGFloat, CGFloat, CGFloat) = switch (direction, isDark) {
+        case (.up, true): (48, 209, 88)
+        case (.down, true): (255, 69, 58)
+        case (.unchanged, true): (152, 152, 157)
+        case (.up, false): (20, 122, 50)
+        case (.down, false): (200, 30, 25)
+        case (.unchanged, false): (105, 105, 110)
+        }
+        return NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
     }
 }

@@ -132,6 +132,82 @@ enum PortfolioCalculator {
     }
 }
 
+/// Direction of a price against a reference price.
+enum PriceDirection: Equatable {
+    case up
+    case down
+    case unchanged
+
+    /// Compares full prices, never the rounded text on screen. The relative
+    /// tolerance absorbs floating-point noise in Yahoo's values (e.g.
+    /// 255.30999 for 255.31) and is far below any real price step.
+    init(from reference: Double, to price: Double) {
+        let tolerance = max(abs(reference), abs(price)) * 1e-6
+        if price - reference > tolerance {
+            self = .up
+        } else if reference - price > tolerance {
+            self = .down
+        } else {
+            self = .unchanged
+        }
+    }
+}
+
+/// Result of the latest refresh for one symbol.
+enum PriceTick: Equatable {
+    /// Refreshed. `.unchanged` also covers the first price, which has nothing
+    /// to be compared with.
+    case updated(PriceDirection)
+    /// The latest refresh failed, so the price on screen is an older one.
+    case stale
+}
+
+/// Formats a price with three rounded digits, using the unit letter as the
+/// decimal point from 1,000 up: 5.02, 50.2, 502, 5k02, 50k2, 502k, 5M02.
+enum ThreeDigitPrice {
+    private static let units = ["", "k", "M", "B", "T"]
+
+    static func string(_ price: Double) -> String {
+        guard price.isFinite else { return "—" }
+        if price < 0 { return "-" + string(-price) }
+        if price == 0 { return "0.00" }
+        if price < 0.001 { return "<.001" }
+
+        // Binary doubles sit a hair below many decimal ties (5.025 * 100 is
+        // 502.4999…); the nudge makes those round half up as a reader expects.
+        var value = price * (1 + 1e-12)
+        if value < 1 {
+            let thousandths = Int((value * 1000).rounded())
+            return thousandths < 1000 ? "." + String(format: "%03d", thousandths) : "1.00"
+        }
+
+        var unit = 0
+        while value >= 1000, unit < units.count - 1 {
+            value /= 1000
+            unit += 1
+        }
+
+        var decimals = value < 10 ? 2 : value < 100 ? 1 : 0
+        var digits = Int((value * [1, 10, 100][decimals]).rounded())
+        // Rounding can add a digit: 9.996 -> 10.0, 999.6 -> 1k00.
+        if digits >= 1000 {
+            if decimals > 0 {
+                decimals -= 1
+                digits = 100
+            } else if unit < units.count - 1 {
+                unit += 1
+                decimals = 2
+                digits = 100
+            }
+        }
+
+        let text = String(digits)
+        guard decimals > 0 else { return text + units[unit] }
+        let separator = unit == 0 ? "." : units[unit]
+        return "\(text.dropLast(decimals))\(separator)\(text.suffix(decimals))"
+    }
+}
+
 struct StockItem: Identifiable, Codable, Equatable {
     let symbol: String
     let name: String
@@ -252,6 +328,19 @@ struct StockItem: Identifiable, Codable, Equatable {
             changePercent: percent,
             session: extended.session
         )
+    }
+
+    /// Direction of the displayed price against the previous day's close.
+    ///
+    /// This differs from `displayQuote(...).change` after the close: Yahoo
+    /// measures after-hours moves from today's close. Before the open,
+    /// `price` still holds the last session's close, so it is the reference.
+    func directionFromPreviousDayClose(includeExtendedHours: Bool) -> PriceDirection {
+        let quote = displayQuote(includeExtendedHours: includeExtendedHours)
+        let beforeOpen = marketState == "PRE" || marketState == "PREPRE"
+        let reference = quote.session != .regular && beforeOpen ? displayPrice : displayPreviousClose
+        guard reference != 0 else { return .unchanged }
+        return PriceDirection(from: reference, to: quote.price)
     }
 
     // MARK: - Computed
