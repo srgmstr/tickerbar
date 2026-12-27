@@ -273,9 +273,10 @@ enum PriceColumnsRenderer {
 
     /// The green, red and gray that the watchlist's charts show on screen.
     ///
-    /// The charts use the system colors, but the translucent watchlist window
-    /// darkens them in Light mode, so the plain system colors look paler in the
-    /// menu bar. The Light values were measured from the charts on screen.
+    /// The charts use the system colors, but in Light mode they appear darker in
+    /// the watchlist window than the same colors do in the menu bar (probably
+    /// because the window is translucent). The Light values were measured from
+    /// the charts on screen.
     private static func color(for direction: PriceDirection) -> NSColor {
         switch direction {
         case .up: chartGreen
