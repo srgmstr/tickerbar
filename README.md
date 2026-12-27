@@ -28,13 +28,15 @@ Text size, percentage changes, refresh timing, rotation speed, and the dropdown 
 
 ## Install
 
+The Homebrew and manual downloads below are the original TickerBar, without this fork's price columns. To get this fork, [build it yourself](#build-it-yourself). This fork has no in-app updates.
+
 ### Homebrew
 
 ```bash
 brew install --cask terrifiedbug/tap/tickerbar
 ```
 
-Sparkle handles updates inside the app, or you can update through Homebrew:
+The original app updates itself, or you can update it through Homebrew:
 
 ```bash
 brew upgrade --cask tickerbar
@@ -69,7 +71,7 @@ TickerBar is signed with an Apple Developer ID certificate and notarized by Appl
 You need Xcode 15 or newer and macOS 14 or newer.
 
 ```bash
-git clone https://github.com/TerrifiedBug/tickerbar.git
+git clone https://github.com/srgmstr/tickerbar.git
 cd tickerbar
 xcodebuild -project TickerBar.xcodeproj -scheme TickerBar -configuration Release -derivedDataPath build build
 ```
@@ -86,7 +88,7 @@ Open the watchlist and click **Settings**. You can change:
 - The menu bar layout, number of price columns, and pinned stock
 - Percentage changes, extended-hours prices, and menu bar text size
 - The dropdown background and portfolio currency
-- Launch at login and automatic update checks
+- Launch at login
 - Portfolio backup and restore
 
 ## Disclaimer

@@ -159,15 +159,17 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Toggle("Automatically check for updates", isOn: Binding(
-                get: { updateChecker.automaticallyChecksForUpdates },
-                set: { updateChecker.automaticallyChecksForUpdates = $0 }
-            ))
+            if updateChecker.isAvailable {
+                Toggle("Automatically check for updates", isOn: Binding(
+                    get: { updateChecker.automaticallyChecksForUpdates },
+                    set: { updateChecker.automaticallyChecksForUpdates = $0 }
+                ))
 
-            Button("Check for Updates") {
-                updateChecker.checkForUpdates()
+                Button("Check for Updates") {
+                    updateChecker.checkForUpdates()
+                }
+                .disabled(!updateChecker.canCheckForUpdates)
             }
-            .disabled(!updateChecker.canCheckForUpdates)
 
             Divider()
 

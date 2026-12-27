@@ -26,9 +26,5 @@
 	<true/>
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
-	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/TerrifiedBug/tickerbar/master/appcast.xml</string>
-	<key>SUPublicEDKey</key>
-	<string>XSwbLtdr2wVhhFCaOV/FJuGEtpTngVBU098oOwazgtk=</string>
 </dict>
 </plist>

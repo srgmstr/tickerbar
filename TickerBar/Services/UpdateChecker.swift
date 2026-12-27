@@ -1,15 +1,18 @@
 import Foundation
 import Sparkle
 
+/// In-app updates through Sparkle. They are off unless Info.plist names an
+/// update feed (`SUFeedURL`, with its `SUPublicEDKey`). This fork has none: the
+/// original project's feed would replace the fork with the original app.
 @MainActor
 final class UpdateChecker: ObservableObject {
-    let updaterController: SPUStandardUpdaterController
+    private let updaterController: SPUStandardUpdaterController?
 
     init() {
-        // Always run Sparkle, including for Homebrew installs. The cask sets
-        // `auto_updates true` so brew defers to Sparkle instead of fighting
-        // it. (This used to disable Sparkle whenever a /Caskroom/tickerbar
-        // dir existed, which left brew users no way to update in-app.)
+        guard Self.hasFeed else {
+            updaterController = nil
+            return
+        }
         updaterController = SPUStandardUpdaterController(
             startingUpdater: true,
             updaterDelegate: nil,
@@ -17,18 +20,22 @@ final class UpdateChecker: ObservableObject {
         )
     }
 
-    var updater: SPUUpdater { updaterController.updater }
+    static var hasFeed: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil
+    }
+
+    var isAvailable: Bool { updaterController != nil }
 
     func checkForUpdates() {
-        updater.checkForUpdates()
+        updaterController?.updater.checkForUpdates()
     }
 
     var canCheckForUpdates: Bool {
-        updater.canCheckForUpdates
+        updaterController?.updater.canCheckForUpdates ?? false
     }
 
     var automaticallyChecksForUpdates: Bool {
-        get { updater.automaticallyChecksForUpdates }
-        set { updater.automaticallyChecksForUpdates = newValue }
+        get { updaterController?.updater.automaticallyChecksForUpdates ?? false }
+        set { updaterController?.updater.automaticallyChecksForUpdates = newValue }
     }
 }
