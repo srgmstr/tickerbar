@@ -71,7 +71,7 @@ final class StockService {
         let tick: PriceTick
     }
 
-    /// Outcome of the latest refresh per symbol, for the column markers.
+    /// Outcome of the latest refresh per symbol, for the bars under the column prices.
     private(set) var priceTicks: [String: PriceTick] = [:]
 
     // MARK: - Exchange Rates (e.g. "GBP" -> 1.27 means 1 GBP = 1.27 base currency units)

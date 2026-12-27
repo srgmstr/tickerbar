@@ -22,7 +22,7 @@ Open the watchlist to see intraday charts, price alerts, portfolio holdings, and
 
 The menu bar has three layouts: price columns, a single line, and two lines.
 
-In the columns layout, each price has three digits and no name, in watchlist order. From 1,000 up, a letter replaces the decimal point, so 5,024 shows as `5k02`. The digits are green or red against the previous day's close, and the small marker beside them is green or red against the previous update. Gray means no change, and an empty marker means the last refresh failed.
+In the columns layout, each price has three digits and no name, in watchlist order. From 1,000 up, a letter replaces the decimal point, so 5,024 shows as `5k02`. The digits are green or red against the previous day's close, and the thin bar under them is green or red against the previous update. Gray means no change, and a dashed bar means the last refresh failed.
 
 Text size, percentage changes, refresh timing, rotation speed, and the dropdown background are all adjustable.
 

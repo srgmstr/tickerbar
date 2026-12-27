@@ -863,7 +863,7 @@ final class StockServiceTests: XCTestCase {
                 )
             }
             return PriceColumnsRenderer.image(
-                columns: columns, includeExtendedHours: false, fontSize: 10, isDark: true
+                columns: columns, includeExtendedHours: false, fontSize: 10
             ).size.width
         }
         XCTAssertEqual(width([5.02, 50.2, 502]), width([5024, 50246, nil]))

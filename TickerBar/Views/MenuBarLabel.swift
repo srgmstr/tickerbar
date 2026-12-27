@@ -28,8 +28,7 @@ struct MenuBarLabel: View {
             Image(nsImage: PriceColumnsRenderer.image(
                 columns: columns,
                 includeExtendedHours: service.extendedHoursEnabled,
-                fontSize: CGFloat(service.menuBarFontSize),
-                isDark: colorScheme == .dark
+                fontSize: CGFloat(service.menuBarFontSize)
             ))
             .accessibilityLabel(Text(columnsDescription(columns)))
         }
@@ -201,21 +200,21 @@ struct MenuBarLabel: View {
     }
 }
 
-/// Draws the menu bar price columns. Each column is a small marker (price
-/// against the previous update) followed by a three-digit price (colored
-/// against the previous day's close).
+/// Draws the menu bar price columns. Each column is a three-digit price
+/// (colored against the previous day's close) above a thin bar (colored
+/// against the previous update).
 @MainActor
 enum PriceColumnsRenderer {
+    static let height: CGFloat = 22
+    private static let barHeight: CGFloat = 2
+    private static let barGap: CGFloat = 2
+
     static func image(
         columns: [StockService.MenuBarColumn],
         includeExtendedHours: Bool,
-        fontSize: CGFloat,
-        isDark: Bool
+        fontSize: CGFloat
     ) -> NSImage {
         let font = NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .medium)
-        let markerWidth = max(3, (fontSize * 0.25).rounded())
-        let markerHeight = ceil(font.capHeight) + 2
-        let markerGap = markerWidth
         let columnGap = (fontSize * 0.8).rounded()
 
         let texts = columns.map { column in
@@ -223,44 +222,33 @@ enum PriceColumnsRenderer {
             let price = column.stock?.displayQuote(includeExtendedHours: includeExtendedHours).price
             return NSAttributedString(string: price.map(ThreeDigitPrice.string) ?? "—", attributes: [
                 .font: font,
-                .foregroundColor: color(for: direction ?? .unchanged, isDark: isDark)
+                .foregroundColor: color(for: direction ?? .unchanged)
             ])
         }
+        let ticks = columns.map(\.tick)
 
         // Every column reserves the width of a full price, so columns stay put
         // when a price gains or loses its separator.
         let fullPrice = NSAttributedString(string: "0k00", attributes: [.font: font])
-        let textWidth = ceil(max(fullPrice.size().width, texts.map { $0.size().width }.max() ?? 0))
-        let columnWidth = markerWidth + markerGap + textWidth
-        let textHeight = fullPrice.size().height
+        let columnWidth = ceil(max(fullPrice.size().width, texts.map { $0.size().width }.max() ?? 0))
         let width = columnWidth * CGFloat(columns.count) + columnGap * CGFloat(max(0, columns.count - 1))
-        let height = max(22, ceil(textHeight))
 
-        let textY = (height - textHeight) / 2
-        // Center the marker on the digits, which stand on the baseline.
-        let digitsCenter = textY - font.descender + font.capHeight / 2
-        let markerY = (digitsCenter - markerHeight / 2).rounded()
-        let ticks = columns.map(\.tick)
-        let markerColors = ticks.map { tick in
-            switch tick {
-            case .updated(let direction): color(for: direction, isDark: isDark)
-            case .stale: color(for: .unchanged, isDark: isDark)
-            }
-        }
+        // Center digits and bar together. Prices have no descenders, so the
+        // height of the digits is what counts, not the taller line box; this
+        // is what lets the largest text size fit in the menu bar.
+        let barY = ((height - font.capHeight - barGap - barHeight) / 2).rounded(.down)
+        let baseline = barY + barHeight + barGap
 
         let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
-            for index in texts.indices {
-                let x = CGFloat(index) * (columnWidth + columnGap)
-                let marker = NSRect(x: x, y: markerY, width: markerWidth, height: markerHeight)
-                markerColors[index].set()
-                if ticks[index] == .stale {
-                    let outline = NSBezierPath(rect: marker.insetBy(dx: 0.5, dy: 0.5))
-                    outline.lineWidth = 1
-                    outline.stroke()
-                } else {
-                    marker.fill()
+            // Resolve the colors as the watchlist does, in the app's appearance
+            // rather than the menu bar's, so that both show the same shades.
+            NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
+                for index in texts.indices {
+                    let x = CGFloat(index) * (columnWidth + columnGap)
+                    let textX = x + (columnWidth - texts[index].size().width) / 2
+                    texts[index].draw(at: NSPoint(x: textX, y: baseline + font.descender))
+                    drawBar(for: ticks[index], in: NSRect(x: x, y: barY, width: columnWidth, height: barHeight))
                 }
-                texts[index].draw(at: NSPoint(x: x + markerWidth + markerGap, y: textY))
             }
             return true
         }
@@ -268,17 +256,46 @@ enum PriceColumnsRenderer {
         return image
     }
 
-    /// Fixed shades per menu bar appearance. The standard system green and red
-    /// are too pale to read as text on a light menu bar.
-    private static func color(for direction: PriceDirection, isDark: Bool) -> NSColor {
-        let (red, green, blue): (CGFloat, CGFloat, CGFloat) = switch (direction, isDark) {
-        case (.up, true): (48, 209, 88)
-        case (.down, true): (255, 69, 58)
-        case (.unchanged, true): (152, 152, 157)
-        case (.up, false): (20, 122, 50)
-        case (.down, false): (200, 30, 25)
-        case (.unchanged, false): (105, 105, 110)
+    /// A solid bar for a refreshed price, a dashed one when the refresh failed.
+    private static func drawBar(for tick: PriceTick, in rect: NSRect) {
+        switch tick {
+        case .updated(let direction):
+            color(for: direction).setFill()
+            rect.fill()
+        case .stale:
+            color(for: .unchanged).setFill()
+            let dash: CGFloat = 3
+            for x in stride(from: rect.minX, to: rect.maxX, by: dash * 2) {
+                NSRect(x: x, y: rect.minY, width: min(dash, rect.maxX - x), height: rect.height).fill()
+            }
         }
-        return NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
+    }
+
+    /// The green, red and gray that the watchlist's charts show on screen.
+    ///
+    /// The charts use the system colors, but the translucent watchlist window
+    /// darkens them in Light mode, so the plain system colors look paler in the
+    /// menu bar. The Light values were measured from the charts on screen.
+    private static func color(for direction: PriceDirection) -> NSColor {
+        switch direction {
+        case .up: chartGreen
+        case .down: chartRed
+        case .unchanged: .systemGray
+        }
+    }
+
+    private static let chartGreen = chartColor(
+        light: NSColor(displayP3Red: 36 / 255, green: 189 / 255, blue: 76 / 255, alpha: 1),
+        dark: .systemGreen
+    )
+    private static let chartRed = chartColor(
+        light: NSColor(displayP3Red: 241 / 255, green: 44 / 255, blue: 47 / 255, alpha: 1),
+        dark: .systemRed
+    )
+
+    private static func chartColor(light: NSColor, dark: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+        }
     }
 }
