@@ -10,7 +10,10 @@ All notable changes to TickerBar will be documented in this file.
 
 ### Changed
 - "Compact menu bar" is now a "Menu bar layout" setting with Columns, Single line and Two lines. Because Columns is the default, an earlier compact choice has to be selected again as "Two lines".
-- New defaults: extended-hours prices are on, the menu bar text size is 16, and automatic update checks are off. They apply to any setting that was never changed, so earlier choices are kept.
+- New defaults: extended-hours prices are on, and the menu bar text size is 16. They apply to any setting that was never changed, so earlier choices are kept.
+
+### Removed
+- In-app updates. The app looked for them in the original project, whose releases would replace this fork. Settings no longer shows the update options.
 
 ### Fixed
 - Prices load and refresh by themselves when the app is built with Xcode 27. Its SDK created two copies of the quote service, so the timers refreshed one while the menu bar showed the other.

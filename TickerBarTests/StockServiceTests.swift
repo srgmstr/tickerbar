@@ -255,8 +255,10 @@ final class StockServiceTests: XCTestCase {
         XCTAssertEqual(restored.menuBarFontSize, 10)
     }
 
-    func testAutomaticUpdateChecksAreOffByDefault() {
-        XCTAssertEqual(Bundle(for: StockService.self).object(forInfoDictionaryKey: "SUEnableAutomaticChecks") as? Bool, false)
+    func testAppHasNoUpdateFeed() {
+        let info = Bundle(for: StockService.self)
+        XCTAssertNil(info.object(forInfoDictionaryKey: "SUFeedURL"))
+        XCTAssertEqual(info.object(forInfoDictionaryKey: "SUEnableAutomaticChecks") as? Bool, false)
     }
 
     func testMenuBarFontSizePersists() {
