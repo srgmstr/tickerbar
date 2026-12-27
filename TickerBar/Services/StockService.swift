@@ -168,12 +168,12 @@ final class StockService {
         self.rotationEnabled = defaults.object(forKey: "rotationEnabled") as? Bool ?? true
         self.rotationSpeed = defaults.double(forKey: "rotationSpeed").nonZero ?? 5
         self.pinnedSymbol = defaults.string(forKey: "pinnedSymbol") ?? Self.defaultWatchlist[0]
-        self.extendedHoursEnabled = defaults.bool(forKey: "extendedHoursEnabled")
+        self.extendedHoursEnabled = defaults.object(forKey: "extendedHoursEnabled") as? Bool ?? true
         self.showPercentChange = defaults.object(forKey: "showPercentChange") as? Bool ?? true
         self.menuBarLayout = defaults.string(forKey: "menuBarLayout").flatMap { MenuBarLayout(rawValue: $0) } ?? .columns
-        self.menuBarColumnCount = defaults.object(forKey: "menuBarColumnCount") as? Int ?? 3
+        self.menuBarColumnCount = defaults.object(forKey: "menuBarColumnCount") as? Int ?? Self.allColumns
         self.baseCurrency = defaults.string(forKey: "baseCurrency") ?? "USD"
-        self.menuBarFontSize = defaults.double(forKey: "menuBarFontSize").nonZero ?? 10
+        self.menuBarFontSize = defaults.double(forKey: "menuBarFontSize").nonZero ?? 16
         self.solidPopoverBackground = defaults.bool(forKey: "solidPopoverBackground")
 
         if let alertData = defaults.data(forKey: "priceAlerts"),

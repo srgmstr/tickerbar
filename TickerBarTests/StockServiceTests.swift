@@ -232,9 +232,31 @@ final class StockServiceTests: XCTestCase {
 
     // MARK: - New settings (defaults + persistence)
 
-    func testMenuBarFontSizeDefaultsToTen() {
+    func testFirstLaunchDefaults() {
         let service = StockService(defaults: defaults)
-        XCTAssertEqual(service.menuBarFontSize, 10)
+        XCTAssertEqual(service.refreshInterval, 60)
+        XCTAssertEqual(service.menuBarLayout, .columns)
+        XCTAssertEqual(service.menuBarColumnCount, StockService.allColumns)
+        XCTAssertTrue(service.extendedHoursEnabled)
+        XCTAssertEqual(service.menuBarFontSize, 16)
+        XCTAssertFalse(service.solidPopoverBackground)
+        XCTAssertEqual(service.baseCurrency, "USD")
+    }
+
+    func testSavedSettingsWinOverDefaults() {
+        let service = StockService(defaults: defaults)
+        service.extendedHoursEnabled = false
+        service.menuBarColumnCount = 2
+        service.menuBarFontSize = 10
+
+        let restored = StockService(defaults: defaults)
+        XCTAssertFalse(restored.extendedHoursEnabled)
+        XCTAssertEqual(restored.menuBarColumnCount, 2)
+        XCTAssertEqual(restored.menuBarFontSize, 10)
+    }
+
+    func testAutomaticUpdateChecksAreOffByDefault() {
+        XCTAssertEqual(Bundle(for: StockService.self).object(forInfoDictionaryKey: "SUEnableAutomaticChecks") as? Bool, false)
     }
 
     func testMenuBarFontSizePersists() {
@@ -552,6 +574,7 @@ final class StockServiceTests: XCTestCase {
 
     func testExtendedSessionsAreActiveOnlyWhenEnabled() {
         let service = StockService(defaults: defaults)
+        service.extendedHoursEnabled = false
         var closed = stock("A", price: 1); closed.marketState = "CLOSED"
         var post = stock("B", price: 2); post.marketState = "POST"
         service.stocks = [closed, post]
@@ -593,6 +616,7 @@ final class StockServiceTests: XCTestCase {
 
     func testExtendedSessionKeepsTheFastCadenceWhenEnabled() {
         let service = StockService(defaults: defaults)
+        service.extendedHoursEnabled = false
         var post = stock("A", price: 1); post.marketState = "POST"
         service.stocks = [post]
 
@@ -786,20 +810,25 @@ final class StockServiceTests: XCTestCase {
 
     // MARK: - Menu bar columns
 
-    func testColumnsAreTheDefaultLayoutWithThreeStocks() {
+    func testColumnsShowTheWholeWatchlistByDefault() {
         let service = StockService(defaults: defaults)
-        XCTAssertEqual(service.menuBarLayout, .columns)
+        XCTAssertEqual(service.menuBarColumns.map(\.symbol), service.watchlist)
+    }
+
+    func testColumnCountLimitsTheColumns() {
+        let service = StockService(defaults: defaults)
+        service.menuBarColumnCount = 3
         XCTAssertEqual(service.menuBarColumns.map(\.symbol), ["AAPL", "GOOGL", "MSFT"])
     }
 
     func testColumnSettingsPersist() {
         let service = StockService(defaults: defaults)
         service.menuBarLayout = .twoLine
-        service.menuBarColumnCount = StockService.allColumns
+        service.menuBarColumnCount = 2
 
         let restored = StockService(defaults: defaults)
         XCTAssertEqual(restored.menuBarLayout, .twoLine)
-        XCTAssertEqual(restored.menuBarColumns.map(\.symbol), restored.watchlist)
+        XCTAssertEqual(restored.menuBarColumnCount, 2)
     }
 
     func testColumnCountLargerThanWatchlist() {
@@ -821,6 +850,7 @@ final class StockServiceTests: XCTestCase {
     func testRemovedSymbolGivesItsColumnToTheNextStock() {
         let service = StockService(defaults: defaults)
         service.watchlist = ["A", "B", "C", "D"]
+        service.menuBarColumnCount = 3
         service.removeSymbol("B")
         XCTAssertEqual(service.menuBarColumns.map(\.symbol), ["A", "C", "D"])
     }
